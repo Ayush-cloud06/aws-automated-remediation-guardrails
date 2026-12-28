@@ -10,6 +10,8 @@ Preventive, detective and corrective guardrails for one AWS account, built as on
 
 Each guardrail is mapped to ISO/IEC 27001:2022 Annex A in [docs/control-mapping.md](docs/control-mapping.md).
 
+**Scope: plan-only by design.** Nothing here is deployed to a real AWS account. The stack is planned offline with mock credentials and AWS's documentation account ID (`123456789012`, a validated variable), and the Lambda logic runs against moto, an AWS emulator. A pass means "this design meets the mapped controls", not "an account is protected".
+
 ## 1. What it shows
 
 | | |
@@ -30,7 +32,7 @@ flowchart LR
         G["plan gate<br/>Cloud Policy Engine @ pinned commit"] --> S["stack: must pass"]
         G --> I["insecure workload:<br/>must fail"]
     end
-    subgraph AWS["after deployment (planned)"]
+    subgraph AWS["runtime design (plan-only, never deployed)"]
         C["AWS Config rules"] -->|NON_COMPLIANT| EB["EventBridge"]
         CT["CloudTrail<br/>root CreateAccessKey"] --> EB2["EventBridge<br/>us-east-1"]
         EB --> L1["s3_public_access"]
@@ -56,17 +58,17 @@ flowchart LR
 ## 3. Capability status
 
 - **Implemented** = runs in CI, and a test or run shows it doing the real thing.
-- **Planned** = written, validated, planned and scanned, but never deployed.
+- **Simulated** = runs, but against placeholders on purpose (mock credentials, placeholder account ID, moto), and says so.
+- **Planned** = designed or written down only.
 
 | Capability | Status | Evidence |
 |---|---|---|
 | Plan gate with pinned policy engine and reviewed exceptions | ✅ Implemented | `scripts/gate.sh`, `policy-gate/` |
 | Insecure workload blocked with named findings | ✅ Implemented | `scripts/regression.sh`, `examples/insecure-workload/` |
 | Checkov on the stack, skips with reasons | ✅ Implemented | CI `terraform` job, `test_every_checkov_skip_has_a_reason` |
-| Remediation logic (S3 public access, SSH, root key alert) | ✅ Implemented as code, tested against moto | `lambdas/`, `tests/` |
+| Remediation logic (S3 public access, SSH, root key alert) | 🎭 Simulated: code runs in CI against moto, never in a real account | `lambdas/`, `tests/` |
 | Pinned tools and actions | ✅ Implemented | `toolchain.versions`, `tests/test_toolchain.py` |
-| Terraform stack (Config, GuardDuty, Security Hub, EventBridge, Lambda, SNS with KMS) | 📐 Planned: validates and plans offline with mock credentials; never applied from this branch | `terraform/` |
-| End-to-end test in a sandbox account | 📐 Planned | — |
+| Terraform stack (Config, GuardDuty, Security Hub, EventBridge, Lambda, SNS with KMS) | 🎭 Simulated: validates, plans and is scanned with mock credentials and a placeholder account ID; never applied, by design | `terraform/`, `terraform/ci.tfvars` |
 | Multi-account rollout through AWS Organizations | 📐 Planned; belongs to the landing zone | — |
 
 **Not claimed:** a deployed or operating system, SIEM integration, organization-wide enforcement, CIS or SOC 2 mappings.
@@ -86,7 +88,10 @@ bash scripts/regression.sh                                   # expect "OK: insec
 
 `gate.sh` exits `0` pass, `1` fail, `2` warn, `3` tool or input error.
 
-## 5. Deploying it (not done yet)
+## 5. If you deploy it into your own account
+
+This repository never applies the stack. The steps below are what a real rollout would look like.
+
 
 1. Prerequisites: a CloudTrail trail that logs management events (the root key rule depends on it), and no existing AWS Config recorder in the region (an account can have only one).
 2. Remove `ci_override.tf` if present, set `account_id` and optionally `alert_email`, then `terraform apply`. Functions start in dry run.
