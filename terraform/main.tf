@@ -61,6 +61,8 @@ module "s3_public_access" {
 
   policy_statements = [
     {
+      # Config findings can name buckets not known at deployment time.
+      # This grants the listed actions on all matching bucket ARNs; narrow the set when possible.
       sid       = "ReadAndBlockPublicAccess"
       actions   = ["s3:GetBucketTagging", "s3:GetBucketPublicAccessBlock", "s3:PutBucketPublicAccessBlock"]
       resources = ["arn:aws:s3:::*"]
