@@ -1,0 +1,4 @@
+# The plan gate uses the Cloud Policy Engine at this exact commit.
+# Change it on purpose, in its own pull request, after reading the engine's changes.
+ENGINE_REPO=https://github.com/Ayush-cloud06/Cloud-Policy-Engine.git
+ENGINE_COMMIT=5c0632e493617d328fad483fdaf5f87b34dba177

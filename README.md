@@ -1,193 +1,122 @@
-# 🛡️ AWS Automated Guardrails System
+# AWS Automated Remediation Guardrails
 
-The **AWS Automated Guardrails System** is a cloud security automation platform that makes security **self-enforcing by design**.
+[![Guardrails CI](https://github.com/Ayush-cloud06/aws-automated-remediation-guardrails/actions/workflows/guardrails.yml/badge.svg?branch=main)](https://github.com/Ayush-cloud06/aws-automated-remediation-guardrails/actions/workflows/guardrails.yml)
 
-It ensures that security rules are not just documented or reviewed, but continuously enforced through pipelines, detection systems, and automatic remediation.
+Preventive, detective and corrective guardrails for one AWS account, built as one Terraform stack:
 
-If anyone tries to deploy insecure infrastructure or weaken security controls, the system will:
+- **Prevent:** every Terraform plan goes through a policy gate in CI before it can merge. The gate is the [Cloud Policy Engine](https://github.com/Ayush-cloud06/Cloud-Policy-Engine), pinned to a commit.
+- **Detect:** AWS Config rules, GuardDuty and Security Hub.
+- **Correct:** EventBridge calls Lambda functions that close a public bucket or revoke internet SSH, and alert when someone creates a root access key.
 
-* 🚫 Block it
-* 🔍 Detect it
-* 🔧 Fix it
-* 📢 Alert you
+Each guardrail is mapped to ISO/IEC 27001:2022 Annex A in [docs/control-mapping.md](docs/control-mapping.md).
 
-This represents **Level 2** in a cloud security maturity model:
-from *secure-by-setup* → to *secure-by-automation*.
+## 1. What it shows
 
----
+| | |
+|---|---|
+| Terraform | one root module, 50 planned resources, 4 local modules, plans cleanly offline |
+| Remediation functions | 3, packaged from source by Terraform, each with its own least-privilege role |
+| Python tests | 35 (remediation logic against moto, shared helpers, CI pins) |
+| Checkov | 0 failed checks on the stack; 26 skips, each with a written reason next to the resource |
+| Plan gate | the stack itself must **pass**; a deliberately insecure workload must **fail** with 10 named findings |
 
-## 🧠 Core Idea
+## 2. How it works
 
-Security should not depend on people remembering rules.
-Security should be enforced by systems.
-
-```
-Developer → CI/CD → Policy Checks → AWS → Detection → Remediation → Alerts
-```
-
-This creates a **closed-loop security engine**.
-
-No silent failures.
-No forgotten controls.
-No human dependency.
-
----
-
-## 🚦 What This System Provides
-
-### 🟢 Preventive Controls (Before Deployment)
-
-Security starts in the pipeline.
-
-The CI/CD pipeline runs:
-
-* Terraform Plan
-* Checkov
-* tfsec
-* OPA (Open Policy Agent)
-
-The pipeline fails if:
-
-* ❌ S3 buckets are public
-* ❌ SSH is open to the world
-* ❌ Encryption is missing
-* ❌ Terraform violates internal security policies
-
-Nothing insecure is allowed to reach AWS.
-
-This is **shift-left security** done properly.
-
----
-
-### 🟡 Detective Controls (After Deployment)
-
-AWS-native detection ensures visibility and drift detection:
-
-#### 🔍 AWS Config
-
-* Detects configuration drift
-* Rules for:
-
-  * Public S3 buckets
-  * Open security group ports
-  * Root MFA compliance
-
-#### 🛡️ GuardDuty
-
-* Detects malicious and suspicious activity
-* Credential compromise
-* Unusual API behavior
-* Reconnaissance or brute force attempts
-
-#### 📊 Security Hub
-
-* Centralized security posture dashboard
-* Aggregates:
-
-  * AWS Config findings
-  * GuardDuty findings
-  * Compliance signals
-
----
-
-### 🔴 Corrective Controls (Automatic Remediation)
-
-Security becomes **self-healing** using:
-
-* EventBridge
-* Lambda
-* SNS
-
-Event-driven remediation:
-
-| 🚨 Event                 | 🛠️ Action           |
-| ------------------------ | -------------------- |
-| Root access key created  | Delete key + alert   |
-| S3 bucket becomes public | Block access + alert |
-| Security group opens SSH | Revoke rule + alert  |
-
-The system does not wait for humans.
-It fixes violations instantly.
-
----
-
-## 🗂️ Repository Structure
-
-```text
-aws-automated-guardrails/
-├── aws-config/           # 🔍 AWS Config rules & recorder
-├── eventbridge/          # ⚡ Detection → Trigger mapping
-├── lambda/               # 🔧 Remediation logic
-├── alerts/               # 📢 SNS alerting
-├── security/             # 🛡 GuardDuty + Security Hub
-├── opa/                  # 🧠 Policy-as-code (Rego)
-├── pipeline/             # 📘 CI pipeline (documentation copy)
-├── .github/
-│   └── workflows/        # 🔥 Actual running GitHub Actions
-├── terraform/            # 🧪 Demo/test infrastructure
-└── README.md
+```mermaid
+flowchart LR
+    subgraph CI["CI on every push and pull request"]
+        T["pytest<br/>ruff"] --> G
+        V["terraform fmt, validate<br/>Checkov"] --> G
+        G["plan gate<br/>Cloud Policy Engine @ pinned commit"] --> S["stack: must pass"]
+        G --> I["insecure workload:<br/>must fail"]
+    end
+    subgraph AWS["after deployment (planned)"]
+        C["AWS Config rules"] -->|NON_COMPLIANT| EB["EventBridge"]
+        CT["CloudTrail<br/>root CreateAccessKey"] --> EB2["EventBridge<br/>us-east-1"]
+        EB --> L1["s3_public_access"]
+        EB --> L2["sg_open_ssh"]
+        EB2 --> L3["root_access_key"]
+        L1 --> SNS["SNS (KMS)"]
+        L2 --> SNS
+        L3 --> SNS
+        GD["GuardDuty"] --> SH["Security Hub"]
+        C --> SH
+    end
 ```
 
-> ⚠️ Important
-> Only files inside `.github/workflows/` are executed by GitHub Actions.
-> The `pipeline/` directory exists for:
+**Remediation design.** The functions are built to be safe to switch on:
 
-* Documentation clarity
-* Architecture explanation
-* Portfolio readability
+- **Dry run first.** `dry_run = true` is the default. Functions log and alert what they would change. Anything other than an explicit `"false"` in `DRY_RUN` counts as dry run.
+- **Reviewed exemptions.** A resource tagged `guardrails:exempt = true` *and* `guardrails:exempt-reason = <why>` is skipped. An exempt tag without a reason is ignored. Skips are alerted too, so they stay visible.
+- **Narrow changes.** `sg_open_ssh` revokes only the public CIDRs of rules that reach port 22 and leaves everything else. A wide rule such as 0-65535 from 0.0.0.0/0 is revoked as a whole, because AWS cannot cut one port out of a range; the alert counts such rules.
+- **Idempotent.** A second run on a fixed resource records `already_compliant` and sends nothing.
+- **Evidence.** Every decision is one JSON line in the function's log group: control, resource, outcome, before and after, dry-run flag.
+- **Honest about root keys.** Root access keys can only be deleted while signed in as root, so no Lambda can remove them. That function alerts with the key suffix and source IP, and the Config rule `iam-root-access-key-check` stays non-compliant until a person acts.
 
----
+## 3. Capability status
 
-## 🧩 Security Model
+- **Implemented** = runs in CI, and a test or run shows it doing the real thing.
+- **Planned** = written, validated, planned and scanned, but never deployed.
 
-This system uses **layered enforcement**:
+| Capability | Status | Evidence |
+|---|---|---|
+| Plan gate with pinned policy engine and reviewed exceptions | ✅ Implemented | `scripts/gate.sh`, `policy-gate/` |
+| Insecure workload blocked with named findings | ✅ Implemented | `scripts/regression.sh`, `examples/insecure-workload/` |
+| Checkov on the stack, skips with reasons | ✅ Implemented | CI `terraform` job, `test_every_checkov_skip_has_a_reason` |
+| Remediation logic (S3 public access, SSH, root key alert) | ✅ Implemented as code, tested against moto | `lambdas/`, `tests/` |
+| Pinned tools and actions | ✅ Implemented | `toolchain.versions`, `tests/test_toolchain.py` |
+| Terraform stack (Config, GuardDuty, Security Hub, EventBridge, Lambda, SNS with KMS) | 📐 Planned: validates and plans offline with mock credentials; never applied from this branch | `terraform/` |
+| End-to-end test in a sandbox account | 📐 Planned | — |
+| Multi-account rollout through AWS Organizations | 📐 Planned; belongs to the landing zone | — |
 
-| Layer                | Purpose                       |
-| -------------------- | ----------------------------- |
-| CI/CD                | Prevent bad infrastructure    |
-| OPA                  | Enforce internal security law |
-| AWS Config           | Detect configuration drift    |
-| GuardDuty            | Detect threats and compromise |
-| EventBridge + Lambda | Automatic remediation         |
-| SNS                  | Centralized alerting          |
-| Security Hub         | Unified security posture      |
+**Not claimed:** a deployed or operating system, SIEM integration, organization-wide enforcement, CIS or SOC 2 mappings.
 
-Together:
+## 4. Run it locally
 
+Needs Python 3.12, Terraform 1.9.8, OPA 1.4.2, `jq` and `git`.
+
+```bash
+pip install -r requirements-dev.txt
+pytest -q
+
+cp terraform/override.tf.example terraform/ci_override.tf   # mock credentials, plan only
+bash scripts/gate.sh terraform output/stack                  # expect exit 0 (pass)
+bash scripts/regression.sh                                   # expect "OK: insecure workload blocked"
 ```
-Prevent → Detect → Fix → Notify
-```
 
-This is a real-world security control loop.
+`gate.sh` exits `0` pass, `1` fail, `2` warn, `3` tool or input error.
 
----
+## 5. Deploying it (not done yet)
 
-## 🔗 Relationship to Level 1
+1. Prerequisites: a CloudTrail trail that logs management events (the root key rule depends on it), and no existing AWS Config recorder in the region (an account can have only one).
+2. Remove `ci_override.tf` if present, set `account_id` and optionally `alert_email`, then `terraform apply`. Functions start in dry run.
+3. Watch the alerts for a while. Tag anything that must stay as it is with an exemption and a reason.
+4. Set `dry_run = false` and apply again.
 
-This project assumes the existence of:
+## 6. Known limitations
 
-> **AWS Secure Landing Zone (Level 1)**
+- Single account and single home region. Config rules and the S3/SSH functions run in `var.region`; the root key rule runs in us-east-1.
+- The S3 function trusts the Config rule's verdict. It does not inspect the bucket policy or ACLs itself.
+- Remediation is triggered by Config, which evaluates on change and can take a few minutes. It is a safety net behind the plan gate, not a replacement for it.
+- Lambda functions run outside a VPC, without a dead-letter queue and without code signing. The reasons are recorded next to the resources.
+- moto emulates AWS APIs; it is not proof the functions behave identically in a real account.
 
-| Level   | Purpose                             |
-| ------- | ----------------------------------- |
-| Level 1 | Secures the AWS account foundation  |
-| Level 2 | Makes security impossible to bypass |
+## 7. Repository map
 
-Level 1 builds safety.
-Level 2 enforces safety.
+| Path | What it is |
+|---|---|
+| [`terraform/`](terraform/) | The stack: root module plus `alerts`, `config`, `detection` and `remediation` modules |
+| [`lambdas/`](lambdas/) | Function code; `common/guardrail.py` holds dry run, exemptions, evidence and alerting |
+| [`tests/`](tests/) | pytest suites for every function and for CI pins |
+| [`policy-gate/`](policy-gate/) | Policy engine pin and this repo's reviewed exceptions |
+| [`examples/insecure-workload/`](examples/insecure-workload/) | Terraform the gate must refuse, and the findings it must name |
+| [`scripts/`](scripts/) | `gate.sh` and `regression.sh` |
+| [`docs/control-mapping.md`](docs/control-mapping.md) | Guardrails mapped to ISO/IEC 27001:2022 Annex A |
 
----
+## History
 
-## 🧬 Philosophy
+The first version (January 2026) kept each part in its own folder, so Terraform treated every folder as a separate root and the cross-references between them could not resolve. The OPA step used `--fail` with a `count(...) > 0` query, which never fails, so the gate passed everything. The root key function tried to delete root keys, which IAM does not allow from a role, and the Config rule for SSH used an identifier that does not exist. This version keeps the same three remediations and the same prevent, detect, correct idea, and fixes those problems.
 
-Most systems only **detect** problems.
-This system **prevents, detects, and corrects** them.
+## License
 
-Most security depends on humans.
-This system **enforces security automatically**.
-
-That is what makes this a **Guardrails System**.
-
-Not advice.
-Not guidelines.
-**Law.**
+[Apache 2.0](LICENSE)

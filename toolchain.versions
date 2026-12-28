@@ -1,0 +1,6 @@
+# Pinned toolchain. tests/test_toolchain.py keeps .github/workflows/guardrails.yml in sync.
+OPA_VERSION=1.4.2
+OPA_SHA256=2c0ccdbbe0b8e2a5d12d9c42d92f1f34f494ffb32d1f3c4ddc36101be637d66f
+TERRAFORM_VERSION=1.9.8
+CHECKOV_VERSION=3.2.360
+PYTHON_VERSION=3.12

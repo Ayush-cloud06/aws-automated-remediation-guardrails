@@ -1,0 +1,90 @@
+name: Guardrails CI
+
+on:
+  pull_request:
+  push:
+
+permissions:
+  contents: read
+
+env:
+  OPA_VERSION: "1.4.2"
+  OPA_SHA256: "2c0ccdbbe0b8e2a5d12d9c42d92f1f34f494ffb32d1f3c4ddc36101be637d66f"
+  TERRAFORM_VERSION: "1.9.8"
+  CHECKOV_VERSION: "3.2.360"
+  PYTHON_VERSION: "3.12"
+  CHECKPOINT_DISABLE: "1"
+
+jobs:
+  unit:
+    name: Lambda unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@b4ffde65f46336ab88eb53be808477a3936bae11 # v4.1.1
+      - uses: actions/setup-python@0a5c61591373683505ea898e09a3ea4f39ef2b9c # v5.0.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - run: pip install -r requirements-dev.txt
+      - run: ruff check lambdas tests
+      - run: pytest -q
+
+  terraform:
+    name: Terraform fmt, validate and Checkov
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@b4ffde65f46336ab88eb53be808477a3936bae11 # v4.1.1
+      - uses: hashicorp/setup-terraform@a1502cd9e758c50496cc9ac5308c4843bcd56d36 # v3.0.0
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+      - uses: actions/setup-python@0a5c61591373683505ea898e09a3ea4f39ef2b9c # v5.0.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - run: terraform fmt -check -recursive
+      - name: terraform validate
+        run: |
+          for dir in terraform examples/insecure-workload; do
+            terraform -chdir="$dir" init -backend=false -input=false >/dev/null
+            terraform -chdir="$dir" validate
+          done
+      - run: pip install "checkov==${CHECKOV_VERSION}"
+      - name: Checkov (source scan, inline skips need a reason)
+        run: checkov -d terraform --framework terraform --compact --quiet --skip-download
+
+  gate:
+    name: Plan gate (stack must pass, insecure workload must fail)
+    needs: [unit, terraform]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@b4ffde65f46336ab88eb53be808477a3936bae11 # v4.1.1
+      - uses: actions/setup-python@0a5c61591373683505ea898e09a3ea4f39ef2b9c # v5.0.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - uses: hashicorp/setup-terraform@a1502cd9e758c50496cc9ac5308c4843bcd56d36 # v3.0.0
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+      - uses: ./.github/actions/setup-opa
+        with:
+          version: ${{ env.OPA_VERSION }}
+          sha256: ${{ env.OPA_SHA256 }}
+      - name: Offline provider configuration (mock credentials, plan only)
+        run: cp terraform/override.tf.example terraform/ci_override.tf
+      - name: Gate the guardrails stack itself
+        # Exit 2 (warn) fails here too: this stack is expected to pass outright.
+        run: bash scripts/gate.sh terraform output/stack
+      - name: Insecure workload must be blocked
+        run: bash scripts/regression.sh
+      - name: Add reports to the job summary
+        if: always()
+        run: cat output/stack/report.md output/insecure-workload/report.md >> "$GITHUB_STEP_SUMMARY" || true
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: gate-evidence
+          path: |
+            output/*/report.json
+            output/*/report.md
+            output/*/manifest.json
+            output/*/plan.json

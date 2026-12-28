@@ -1,0 +1,13 @@
+# Reviewed exceptions for findings the policy engine reports on this repository's
+# own Terraform. Each needs a reason, an owner and an expiry date; an expired entry
+# stops matching and the finding counts again.
+exceptions:
+  - rule_id: S3_ACCESS_LOGGING_MISSING
+    resource: module.config.aws_s3_bucket.config
+    reason: >-
+      The AWS Config history bucket would need a second bucket as its access-log
+      target. Config writes through a service principal restricted by
+      AWS:SourceAccount, the bucket policy denies non-TLS access, and object
+      changes are visible in CloudTrail data events once enabled.
+    owner: Ayush-cloud06
+    expires: "2027-06-30"

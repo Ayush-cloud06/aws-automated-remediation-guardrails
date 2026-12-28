@@ -1,0 +1,13 @@
+ci_override.tf
+.build/
+.policy-engine/
+output/
+.terraform/
+.terraform.lock.hcl
+*.tfplan
+tfplan
+*.tfstate*
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.venv/
