@@ -75,7 +75,7 @@ flowchart LR
 
 ## 4. Run it locally
 
-Needs Python 3.12, Terraform 1.9.8, OPA 1.4.2, `jq` and `git`.
+Needs Python 3.12, Terraform 1.17.3, OPA 1.23.3, `jq` and `git`.
 
 ```bash
 pip install -r requirements-dev.txt
@@ -116,11 +116,18 @@ This repository never applies the stack. The steps below are what a real rollout
 | [`policy-gate/`](policy-gate/) | Policy engine pin and this repo's reviewed exceptions |
 | [`examples/insecure-workload/`](examples/insecure-workload/) | Terraform the gate must refuse, and the findings it must name |
 | [`scripts/`](scripts/) | `gate.sh` and `regression.sh` |
+| [`docs/sample-evidence/`](docs/sample-evidence/) | Gate reports from one run: the stack passing and the insecure workload failing |
 | [`docs/control-mapping.md`](docs/control-mapping.md) | Guardrails mapped to ISO/IEC 27001:2022 Annex A |
 
 ## History
 
 The first version (January 2026) kept each part in its own folder, so Terraform treated every folder as a separate root and the cross-references between them could not resolve. The OPA step used `--fail` with a `count(...) > 0` query, which never fails, so the gate passed everything. The root key function tried to delete root keys, which IAM does not allow from a role, and the Config rule for SSH used an identifier that does not exist. This version keeps the same three remediations and the same prevent, detect, correct idea, and fixes those problems.
+
+## About
+
+Built by [Ayush Kumar Yadav](https://github.com/Ayush-cloud06) ([ayushcloud.dev](https://www.ayushcloud.dev/)). I design the controls, write the requirements and tests, and review every change; AI coding agents help with the implementation. More in [How I build](https://github.com/Ayush-cloud06#how-i-build).
+
+Related: [Cloud Policy Engine](https://github.com/Ayush-cloud06/Cloud-Policy-Engine) (before deploy) · [Cloud Security & Compliance Automation](https://github.com/Ayush-cloud06/cloud-security-compliance-automation) (at runtime) · [Ayka compliance gate](https://github.com/Ayush-cloud06/Ayka-Secure-Technologies-GmbH) · [Cloud Platform Control Plane](https://github.com/Ayush-cloud06/cloud-platform-control-plane)
 
 ## License
 

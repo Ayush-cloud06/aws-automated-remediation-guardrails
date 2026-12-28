@@ -44,5 +44,6 @@ plan || { echo "error: terraform plan failed for $TF_DIR" >&2; exit 3; }
 code=0
 python3 "$ENGINE_DIR/scripts/evaluate.py" "$OUT/plan.json" \
   --out "$OUT" --opa "$OPA" --exceptions "$ROOT/policy-gate/exceptions" || code=$?
-echo "engine commit: $ENGINE_COMMIT" >>"$OUT/report.md"
+# Kept out of report.md: the manifest already holds that file's SHA-256.
+echo "$ENGINE_COMMIT" >"$OUT/engine-commit.txt"
 exit "$code"

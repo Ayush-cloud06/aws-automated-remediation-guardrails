@@ -1,0 +1,26 @@
+{
+  "decision": "fail",
+  "files": {
+    "external:/tmp/guardrails/policy-gate/exceptions/exceptions.yaml": "d7d88a9c63184932714e6fd0d7dc1bc99727235642d96db837f5bc280fc9f272",
+    "metadata/controls.yaml": "780ec06b123c8483d5e6148f07893cd86818ac7af44361cd8d96786b0732b310",
+    "policy/lib/iam.rego": "70d511b6642caa8d15338da79cde111ac5b06942abede79bdf5d0234bdf48390",
+    "policy/lib/terraform.rego": "ba53fb2a96a323396a24194eff4c90182bb728b8c4f5c62f16ebdaaae508b653",
+    "policy/main.rego": "3d87fb98a5920292bd047450eb66cd215de8aa46fc7f2f3084c19156729407e9",
+    "policy/runtime/aws/inventory.rego": "620539b28db5d3cddbe7637f0691cc29c52e9a0b4efff3e7c30775dadfc8c643",
+    "policy/terraform/aws/ec2.rego": "812e2411f9f288d90ff22abdc3df5c026933eab8ececef4212d0e69c57609b1f",
+    "policy/terraform/aws/iam.rego": "e1f5e64ceaa220d0a33ac9719ccc36ab7110458f4d7c24fda25a7423290e4064",
+    "policy/terraform/aws/s3.rego": "c666adf1997b698f576ea957ddf69bad949cb3b3cc7c4e3395bed1338bac9b61",
+    "policy/terraform/aws/vpc.rego": "c31ef15f4f3ab1654c74c9922c2765236ec65f96a5938c761dfcd61c70c05c9c"
+  },
+  "generated_at": "2026-12-28T03:53:27+00:00",
+  "input": {
+    "path": "plan.json",
+    "sha256": "536aa16a54b6bd3116d5ffeca99c97967e344b76ad53bf0eca8181a48d0ef44a",
+    "type": "terraform-plan"
+  },
+  "opa_version": "1.23.3",
+  "outputs": {
+    "report.json": "ab4dae0f5f3a597a635b62aa478661184cf6b49a177e3e801a6f43dd0b45dab0",
+    "report.md": "8a3d5a8aaab62e6f42f3ad299e946283735931a207cb9355f2919e986f7d343f"
+  }
+}

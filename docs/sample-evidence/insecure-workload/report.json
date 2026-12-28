@@ -1,0 +1,118 @@
+{
+  "counts": {
+    "HIGH": 6,
+    "LOW": 3,
+    "MEDIUM": 1
+  },
+  "decision": "fail",
+  "excepted": [],
+  "expired_exceptions": [],
+  "findings": [
+    {
+      "id": "EC2_IMDSV2_NOT_REQUIRED",
+      "iso27001": [
+        "A.8.9",
+        "A.5.17"
+      ],
+      "mapped": true,
+      "message": "aws_instance.app does not require IMDSv2 (metadata_options.http_tokens must be \"required\")",
+      "resource": "aws_instance.app",
+      "severity": "HIGH"
+    },
+    {
+      "id": "EC2_REQUIRED_TAGS_MISSING",
+      "iso27001": [
+        "A.5.9"
+      ],
+      "mapped": true,
+      "message": "aws_instance.app is missing required tags: [\"CostCenter\", \"Environment\", \"Owner\"]",
+      "resource": "aws_instance.app",
+      "severity": "LOW"
+    },
+    {
+      "id": "EC2_ROOT_VOLUME_UNENCRYPTED",
+      "iso27001": [
+        "A.8.24"
+      ],
+      "mapped": true,
+      "message": "aws_instance.app root volume is not encrypted and the plan sets no EBS default encryption",
+      "resource": "aws_instance.app",
+      "severity": "HIGH"
+    },
+    {
+      "id": "EC2_SG_ADMIN_PORT_PUBLIC",
+      "iso27001": [
+        "A.8.20",
+        "A.8.21"
+      ],
+      "mapped": true,
+      "message": "Security group rule aws_security_group.ssh opens admin port 22 to the internet",
+      "resource": "aws_security_group.ssh",
+      "severity": "HIGH"
+    },
+    {
+      "id": "IAM_POLICY_FULL_ADMIN",
+      "iso27001": [
+        "A.8.2",
+        "A.5.15"
+      ],
+      "mapped": true,
+      "message": "aws_iam_policy.admin allows every action on every resource (\"*\" on \"*\")",
+      "resource": "aws_iam_policy.admin",
+      "severity": "HIGH"
+    },
+    {
+      "id": "S3_ACCESS_LOGGING_MISSING",
+      "iso27001": [
+        "A.8.15"
+      ],
+      "mapped": true,
+      "message": "aws_s3_bucket.uploads has no server access logging",
+      "resource": "aws_s3_bucket.uploads",
+      "severity": "LOW"
+    },
+    {
+      "id": "S3_PUBLIC_ACCESS_BLOCK_MISSING",
+      "iso27001": [
+        "A.8.3",
+        "A.8.12"
+      ],
+      "mapped": true,
+      "message": "aws_s3_bucket.uploads has no public access block with all four settings enabled (bucket or account level)",
+      "resource": "aws_s3_bucket.uploads",
+      "severity": "HIGH"
+    },
+    {
+      "id": "S3_PUBLIC_ACL",
+      "iso27001": [
+        "A.8.3",
+        "A.8.12"
+      ],
+      "mapped": true,
+      "message": "aws_s3_bucket_acl.uploads grants a public canned ACL (public-read)",
+      "resource": "aws_s3_bucket_acl.uploads",
+      "severity": "HIGH"
+    },
+    {
+      "id": "S3_SSE_NOT_DECLARED",
+      "iso27001": [
+        "A.8.24"
+      ],
+      "mapped": true,
+      "message": "aws_s3_bucket.uploads has no server-side encryption configuration in code",
+      "resource": "aws_s3_bucket.uploads",
+      "severity": "MEDIUM"
+    },
+    {
+      "id": "S3_VERSIONING_DISABLED",
+      "iso27001": [
+        "A.8.13"
+      ],
+      "mapped": true,
+      "message": "aws_s3_bucket.uploads does not enable versioning",
+      "resource": "aws_s3_bucket.uploads",
+      "severity": "LOW"
+    }
+  ],
+  "invalid_exceptions": []
+}
