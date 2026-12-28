@@ -1,4 +1,4 @@
-boto3==1.35.90
-moto[s3,ec2,sns,sqs]==5.0.26
+boto3==1.45.8
+moto[s3,ec2,sns,sqs]==5.2.7
 pytest==9.2.0
 ruff==0.17.8
