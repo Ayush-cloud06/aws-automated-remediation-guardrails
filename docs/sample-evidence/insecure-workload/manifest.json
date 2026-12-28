@@ -12,10 +12,10 @@
     "policy/terraform/aws/s3.rego": "c666adf1997b698f576ea957ddf69bad949cb3b3cc7c4e3395bed1338bac9b61",
     "policy/terraform/aws/vpc.rego": "c31ef15f4f3ab1654c74c9922c2765236ec65f96a5938c761dfcd61c70c05c9c"
   },
-  "generated_at": "2026-12-28T03:46:53+00:00",
+  "generated_at": "2026-12-28T03:53:27+00:00",
   "input": {
     "path": "plan.json",
-    "sha256": "a2ee7fc561414151765e21ff51e420af6e8398204ce5e16ef273fc1ff5d2f44b",
+    "sha256": "536aa16a54b6bd3116d5ffeca99c97967e344b76ad53bf0eca8181a48d0ef44a",
     "type": "terraform-plan"
   },
   "opa_version": "1.23.3",
