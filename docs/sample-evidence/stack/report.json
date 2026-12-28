@@ -1,0 +1,23 @@
+{
+  "counts": {
+    "HIGH": 0,
+    "LOW": 0,
+    "MEDIUM": 0
+  },
+  "decision": "pass",
+  "excepted": [
+    {
+      "id": "S3_ACCESS_LOGGING_MISSING",
+      "iso27001": [
+        "A.8.15"
+      ],
+      "mapped": true,
+      "message": "module.config.aws_s3_bucket.config has no server access logging",
+      "resource": "module.config.aws_s3_bucket.config",
+      "severity": "LOW"
+    }
+  ],
+  "expired_exceptions": [],
+  "findings": [],
+  "invalid_exceptions": []
+}

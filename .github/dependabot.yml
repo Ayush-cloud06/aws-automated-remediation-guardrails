@@ -1,1 +1,30 @@
-{"version":2,"updates":[{"package-ecosystem":"github-actions","directory":"/","schedule":{"interval":"weekly"}},{"package-ecosystem":"terraform","directory":"/terraform","schedule":{"interval":"weekly"}},{"package-ecosystem":"terraform","directory":"/examples/insecure-workload","schedule":{"interval":"weekly"}}]}
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      github-actions:
+        patterns: ["*"]
+  - package-ecosystem: terraform
+    directory: /terraform
+    schedule:
+      interval: weekly
+    groups:
+      terraform:
+        patterns: ["*"]
+  - package-ecosystem: terraform
+    directory: /examples/insecure-workload
+    schedule:
+      interval: weekly
+    groups:
+      terraform:
+        patterns: ["*"]
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      pip:
+        patterns: ["*"]
