@@ -14,6 +14,9 @@ import os
 from datetime import UTC, datetime
 from typing import Any
 
+import boto3
+from botocore.exceptions import BotoCoreError, ClientError
+
 EXEMPT_TAG = "guardrails:exempt"
 EXEMPT_REASON_TAG = "guardrails:exempt-reason"
 
@@ -76,3 +79,51 @@ def config_resource(event: dict[str, Any], expected_type: str) -> str:
     if not resource_id:
         raise ValueError("event has no resourceId")
     return resource_id
+
+
+def current_evaluation(config, resource_type: str, resource_id: str, rule: str) -> dict:
+    """Only the named rule for this resource can authorize a repair."""
+    pages = config.get_paginator("get_compliance_details_by_resource").paginate(
+        ResourceType=resource_type, ResourceId=resource_id,
+    )
+    for page in pages:
+        for result in page.get("EvaluationResults", []):
+            key = result["EvaluationResultIdentifier"]["EvaluationResultQualifier"]
+            if (key["ConfigRuleName"], key["ResourceType"], key["ResourceId"]) == (rule, resource_type, resource_id):
+                return result
+    return {}
+
+
+def handle_finding(event, control, resource_type, allowed_rules, remediate, config=None):
+    """Recheck Config before touching the resource. An inconclusive read must be retried."""
+    resource = config_resource(event, resource_type)
+    rule = event["detail"].get("configRuleName")
+    if event.get("source") != "aws.config" or event.get("detail-type") != "Config Rules Compliance Change":
+        raise ValueError("expected a Config Rules Compliance Change")
+    if rule not in allowed_rules:
+        raise ValueError(f"unexpected Config rule: {rule!r}")
+
+    evidence = {"event_id": event.get("id"), "config_rule": rule}
+    try:
+        result = current_evaluation(config or boto3.client("config"), resource_type, resource, rule)
+    except (ClientError, BotoCoreError) as exc:
+        record(control, resource, "evaluation_unavailable", error=type(exc).__name__, **evidence)
+        raise
+    status = result.get("ComplianceType")
+    evidence["config_status"] = status
+    if result.get("ResultRecordedTime"):
+        evidence["config_recorded_at"] = result["ResultRecordedTime"].isoformat()
+    if status == "COMPLIANT":
+        return record(control, resource, "skipped_stale", **evidence)
+    if status != "NON_COMPLIANT":
+        record(control, resource, "evaluation_unavailable", **evidence)
+        raise RuntimeError(f"No conclusive Config evaluation for {rule} on {resource}")
+
+    try:
+        return remediate(resource, **evidence)
+    except ClientError as exc:
+        error = exc.response["Error"]["Code"]
+        if error in ("NoSuchBucket", "InvalidGroup.NotFound"):
+            return record(control, resource, "resource_deleted", error=error, **evidence)
+        record(control, resource, "request_failed", error=error, operation=exc.operation_name, **evidence)
+        raise

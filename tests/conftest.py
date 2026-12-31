@@ -1,10 +1,12 @@
 import importlib.util
 import json
 import sys
+from datetime import UTC, datetime
 from pathlib import Path
 
 import boto3
 import pytest
+from botocore.stub import Stubber
 from moto import mock_aws
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -55,11 +57,51 @@ def alerts(aws, monkeypatch):
 
 def config_event(resource_type: str, resource_id: str, status: str = "NON_COMPLIANT") -> dict:
     return {
+        "id": "example-config-event",
         "source": "aws.config",
         "detail-type": "Config Rules Compliance Change",
         "detail": {
+            "configRuleName": "restricted-ssh"
+            if resource_type == "AWS::EC2::SecurityGroup"
+            else "s3-bucket-public-read-prohibited",
             "resourceType": resource_type,
             "resourceId": resource_id,
             "newEvaluationResult": {"complianceType": status},
         },
     }
+
+
+def evaluation(event, status="NON_COMPLIANT"):
+    detail = event["detail"]
+    return {
+        "EvaluationResultIdentifier": {
+            "EvaluationResultQualifier": {
+                "ConfigRuleName": detail["configRuleName"],
+                "ResourceType": detail["resourceType"],
+                "ResourceId": detail["resourceId"],
+            },
+        },
+        "ComplianceType": status,
+        "ResultRecordedTime": datetime(2026, 12, 1, tzinfo=UTC),
+    }
+
+
+def invoke(handler, event, *, pages=None, error=None):
+    """Stub only Config. The handlers still use moto for the resource and SNS."""
+    config = boto3.client("config", region_name=REGION)
+    request = {"ResourceType": event["detail"]["resourceType"], "ResourceId": event["detail"]["resourceId"]}
+    operation = "get_compliance_details_by_resource"
+    with Stubber(config) as stub:
+        if error:
+            stub.add_client_error(operation, error, expected_params=request)
+        else:
+            pages = pages or [[evaluation(event)]]
+            for i, results in enumerate(pages):
+                response = {"EvaluationResults": results}
+                if i < len(pages) - 1:
+                    response["NextToken"] = str(i + 1)
+                stub.add_response(operation, response, request)
+                request = {**request, "NextToken": str(i + 1)}
+        entry = handler.lambda_handler(event, None, config=config)
+        stub.assert_no_pending_responses()
+        return entry

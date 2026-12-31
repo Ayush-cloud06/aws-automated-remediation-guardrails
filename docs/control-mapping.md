@@ -24,16 +24,17 @@ Every guardrail in this repository, the AWS mechanism behind it, the ISO/IEC 270
 
 | Guardrail | Trigger | Action | ISO 27001:2022 | Status |
 |---|---|---|---|---|
-| `s3_public_access` | Either S3 Config rule turns NON_COMPLIANT | Turns on all four public access block settings | A.8.3, A.8.12 | Simulated: code and 7 tests against moto |
-| `sg_open_ssh` | `restricted-ssh` turns NON_COMPLIANT | Revokes only the public CIDRs of rules that reach port 22 | A.8.20 | Simulated: code and 10 tests against moto |
+| `s3_public_access` | Either S3 Config rule turns NON_COMPLIANT | Turns on all four public access block settings | A.8.3, A.8.12 | Simulated with Config stubs and moto in [S3 tests](../tests/test_s3_public_access.py) |
+| `sg_open_ssh` | `restricted-ssh` turns NON_COMPLIANT | Revokes only the public CIDRs of rules that reach port 22 | A.8.20 | Simulated with Config stubs and moto in [SSH tests](../tests/test_sg_open_ssh.py) |
 | `root_access_key` | CloudTrail `CreateAccessKey` by root (EventBridge in us-east-1) | Urgent alert with key suffix and source IP; deletion is a manual root action | A.5.17, A.6.8 | Simulated: code and 4 tests |
 
-All three run in **dry-run by default** (`dry_run = true`): they log and alert what they would change. A resource tagged `guardrails:exempt = true` with a `guardrails:exempt-reason` is skipped, and the skip is still alerted.
+S3 and SSH run in **dry-run by default** (`dry_run = true`). They log and alert what they would change. Root key creation always alerts. A resource tagged `guardrails:exempt = true` with a `guardrails:exempt-reason` is skipped, and the skip is still alerted.
 
 ## Alerting and evidence
 
 | Item | Mechanism | ISO 27001:2022 | Status |
 |---|---|---|---|
 | Alerts | One SNS topic per region, encrypted with a customer-managed KMS key with rotation | A.6.8, A.8.24 | Simulated (planned and scanned, not deployed) |
+| Delayed delivery and repair verification | [Recheck Config and read back state](remediation-replay.md) | A.8.15, A.8.16 | Simulated with API stubs and moto, recorded in the CI artifact `simulated-remediation` |
 | Evidence of each decision | One JSON line per decision (control, resource, outcome, before/after, dry-run flag) in the function's log group, 365-day retention | A.8.15 | Simulated: code and tests against moto |
 | Evidence of each gate run | `report.json`, `report.md`, `manifest.json` (SHA-256 of plan, policies, metadata, exceptions) as a CI artifact | A.8.15, A.8.32 | Implemented |

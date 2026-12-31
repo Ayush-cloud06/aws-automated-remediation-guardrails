@@ -1,5 +1,7 @@
 """CI must use exactly the pinned tool versions and commit-pinned actions."""
+import os
 import re
+import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -41,3 +43,19 @@ def test_remediation_functions_have_a_handler_and_tests():
     for fn in ("s3_public_access", "sg_open_ssh", "root_access_key"):
         assert "def lambda_handler" in (ROOT / "lambdas" / fn / "handler.py").read_text()
         assert (ROOT / "tests" / f"test_{fn}.py").exists()
+
+
+def test_gate_preserves_existing_mismatched_checkout(tmp_path):
+    engine = tmp_path / "developer-checkout"
+    subprocess.run(["git", "init", "-q", str(engine)], check=True)
+    sentinel = engine / "local-work.txt"
+    sentinel.write_text("unfinished work")
+    result = subprocess.run(
+        ["bash", str(ROOT / "scripts/gate.sh"), str(ROOT / "terraform"), str(tmp_path / "output")],
+        env={**os.environ, "ENGINE_DIR": str(engine), "TERRAFORM": "false", "GIT_ALLOW_PROTOCOL": "file"},
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 3
+    assert "Refusing to replace" in result.stderr
+    assert sentinel.read_text() == "unfinished work"

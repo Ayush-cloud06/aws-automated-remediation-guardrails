@@ -1,7 +1,7 @@
 import boto3
 import pytest
 
-from conftest import REGION, config_event, load_handler
+from conftest import REGION, config_event, evaluation, invoke, load_handler
 
 h = load_handler("sg_open_ssh")
 
@@ -32,7 +32,7 @@ def tcp(from_port, to_port, v4=(), v6=()):
 def test_only_public_ssh_is_revoked(ec2, alerts, monkeypatch):
     monkeypatch.setenv("DRY_RUN", "false")
     gid = group(ec2, [tcp(22, 22, v4=["0.0.0.0/0", "10.0.0.0/8"], v6=["::/0"]), tcp(443, 443, v4=["0.0.0.0/0"])])
-    entry = h.lambda_handler(config_event("AWS::EC2::SecurityGroup", gid), None)
+    entry = invoke(h, config_event("AWS::EC2::SecurityGroup", gid))
     assert entry["outcome"] == "remediated"
     remaining = {(p["FromPort"], r["CidrIp"]) for p in ingress(ec2, gid) for r in p.get("IpRanges", [])}
     assert remaining == {(22, "10.0.0.0/8"), (443, "0.0.0.0/0")}
@@ -82,3 +82,28 @@ def test_reaches_ssh(perm, expected):
 def test_all_protocol_rule_is_shaped_without_ports():
     out = h.offending([{"IpProtocol": "-1", "IpRanges": [{"CidrIp": "0.0.0.0/0"}], "Ipv6Ranges": []}])
     assert out == [{"IpProtocol": "-1", "IpRanges": [{"CidrIp": "0.0.0.0/0"}], "Ipv6Ranges": []}]
+
+
+def test_stale_then_repeated_ssh_finding(ec2, alerts, monkeypatch):
+    monkeypatch.setenv("DRY_RUN", "false")
+    gid = group(ec2, [tcp(22, 22, v4=["0.0.0.0/0"])])
+    event = config_event("AWS::EC2::SecurityGroup", gid)
+    stale = invoke(h, event, pages=[[evaluation(event, "COMPLIANT")]])
+    assert stale["outcome"] == "skipped_stale"
+    assert ingress(ec2, gid)
+    assert alerts() == []
+    repaired = invoke(h, event)
+    assert repaired["outcome"] == "remediated"
+    assert repaired["remaining"] == []
+    assert invoke(h, event)["outcome"] == "already_compliant"
+    assert alerts() == [repaired]
+
+
+def test_unverified_revoke_never_reports_success(ec2, alerts, monkeypatch, caplog):
+    monkeypatch.setenv("DRY_RUN", "false")
+    gid = group(ec2, [tcp(22, 22, v4=["0.0.0.0/0"])])
+    monkeypatch.setattr(ec2, "revoke_security_group_ingress", lambda **kwargs: {})
+    with pytest.raises(RuntimeError, match="still present"):
+        h.remediate(gid, ec2=ec2)
+    assert "verification_failed" in caplog.text
+    assert alerts() == []
