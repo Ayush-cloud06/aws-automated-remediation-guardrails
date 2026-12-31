@@ -18,7 +18,7 @@ Each guardrail is mapped to ISO/IEC 27001:2022 Annex A in [docs/control-mapping.
 |---|---|
 | Terraform | one root module, 50 planned resources, 4 local modules, plans cleanly offline |
 | Remediation functions | 3, packaged from source by Terraform, each with its own least-privilege role |
-| Python tests | 35 (remediation logic against moto, shared helpers, CI pins) |
+| Python tests | 48 (Config API stubs, remediation against moto, shared helpers, CI pins and checkout safety) |
 | Checkov | 0 failed checks on the stack; 26 skips, each with a written reason next to the resource |
 | Plan gate | the stack itself must **pass**; a deliberately insecure workload must **fail** with 10 named findings |
 
@@ -51,8 +51,9 @@ flowchart LR
 - **Dry run first.** `dry_run = true` is the default. Functions log and alert what they would change. Anything other than an explicit `"false"` in `DRY_RUN` counts as dry run.
 - **Reviewed exemptions.** A resource tagged `guardrails:exempt = true` *and* `guardrails:exempt-reason = <why>` is skipped. An exempt tag without a reason is ignored. Skips are alerted too, so they stay visible.
 - **Narrow changes.** `sg_open_ssh` revokes only the public CIDRs of rules that reach port 22 and leaves everything else. A wide rule such as 0-65535 from 0.0.0.0/0 is revoked as a whole, because AWS cannot cut one port out of a range; the alert counts such rules.
-- **Idempotent.** A second run on a fixed resource records `already_compliant` and sends nothing.
-- **Evidence.** Every decision is one JSON line in the function's log group: control, resource, outcome, before and after, dry-run flag.
+- **Recheck before acting.** For S3 and SSH, the handler queries Config for the same resource and rule. It skips a resolved finding and fails without writing if the evaluation is unavailable. It also checks the resource itself, so serial replays after repair do no further work.
+- **Verify after writing.** The handler reads the bucket block or security group again before reporting success. An unconfirmed repair records `verification_failed` and raises an error.
+- **Evidence.** The decision log links each Config event ID to its rule, current evaluation, resource, outcome and mode. [Replay the four-step simulation](docs/remediation-replay.md) or inspect [sample JSONL](docs/sample-evidence/s3-replay.jsonl).
 - **Honest about root keys.** Root access keys can only be deleted while signed in as root, so no Lambda can remove them. That function alerts with the key suffix and source IP, and the Config rule `iam-root-access-key-check` stays non-compliant until a person acts.
 
 ## 3. Capability status
@@ -86,6 +87,8 @@ bash scripts/gate.sh terraform output/stack                  # expect exit 0 (pa
 bash scripts/regression.sh                                   # expect "OK: insecure workload blocked"
 ```
 
+The gate creates `.policy-engine` if absent. An existing checkout must be clean and match the pinned commit. If the pin changes, use a new path such as `ENGINE_DIR="$PWD/.policy-engine-next"`. The script stops without replacing old checkouts.
+
 `gate.sh` exits `0` pass, `1` fail, `2` warn, `3` tool or input error.
 
 ## 5. If you deploy it into your own account
@@ -101,7 +104,7 @@ This repository never applies the stack. The steps below are what a real rollout
 ## 6. Known limitations
 
 - Single account and single home region. Config rules and the S3/SSH functions run in `var.region`; the root key rule runs in us-east-1.
-- The S3 function trusts the Config rule's verdict. It does not inspect the bucket policy or ACLs itself.
+- Config can lag actual changes. The S3 handler checks the bucket block but relies on Config to evaluate policy and ACL exposure. A newer change can race any read. Concurrent deliveries can produce duplicate alerts.
 - Remediation is triggered by Config, which evaluates on change and can take a few minutes. It is a safety net behind the plan gate, not a replacement for it.
 - Lambda functions run outside a VPC, without a dead-letter queue and without code signing. The reasons are recorded next to the resources.
 - moto emulates AWS APIs; it is not proof the functions behave identically in a real account.

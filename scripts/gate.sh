@@ -18,14 +18,24 @@ export CHECKPOINT_DISABLE=1
 source "$ROOT/policy-gate/policy.lock"
 
 fetch_engine() {
-  if [[ "$(git -C "$ENGINE_DIR" rev-parse HEAD 2>/dev/null || true)" == "$ENGINE_COMMIT" ]]; then
-    return
+  if [[ ! -e "$ENGINE_DIR" && ! -L "$ENGINE_DIR" ]]; then
+    mkdir -- "$ENGINE_DIR" || return 1
+    git init -q "$ENGINE_DIR" || return 1
+    git -C "$ENGINE_DIR" fetch -q --depth 1 "$ENGINE_REPO" "$ENGINE_COMMIT" || return 1
+    git -C "$ENGINE_DIR" checkout -q FETCH_HEAD || return 1
   fi
-  rm -rf "$ENGINE_DIR"
-  git init -q "$ENGINE_DIR"
-  git -C "$ENGINE_DIR" fetch -q --depth 1 "$ENGINE_REPO" "$ENGINE_COMMIT"
-  git -C "$ENGINE_DIR" checkout -q FETCH_HEAD
-  [[ "$(git -C "$ENGINE_DIR" rev-parse HEAD)" == "$ENGINE_COMMIT" ]] || { echo "engine commit mismatch" >&2; exit 3; }
+
+  # ENGINE_DIR can point to a developer's checkout. Never reset or delete it.
+  if [[ ! -e "$ENGINE_DIR/.git" || "$(git -C "$ENGINE_DIR" rev-parse HEAD 2>/dev/null)" != "$ENGINE_COMMIT" ]]; then
+    echo "Expected a policy checkout at $ENGINE_COMMIT. Refusing to replace $ENGINE_DIR" >&2
+    return 1
+  fi
+  local changes
+  changes="$(git -C "$ENGINE_DIR" status --porcelain)" || return 1
+  if [[ -n "$changes" ]]; then
+    echo "Policy checkout has local changes. Refusing to use $ENGINE_DIR" >&2
+    return 1
+  fi
 }
 
 plan() {
@@ -33,8 +43,8 @@ plan() {
   [[ -n "${TF_PLUGIN_DIR:-}" ]] && init_args+=("-plugin-dir=$TF_PLUGIN_DIR")
   local plan_args=(-input=false -refresh=false -lock=false -out="$OUT/tfplan")
   [[ -f "$TF_DIR/ci.tfvars" ]] && plan_args+=("-var-file=ci.tfvars")
-  "$TERRAFORM" -chdir="$TF_DIR" init "${init_args[@]}" >/dev/null
-  "$TERRAFORM" -chdir="$TF_DIR" plan "${plan_args[@]}" >/dev/null
+  "$TERRAFORM" -chdir="$TF_DIR" init "${init_args[@]}" >/dev/null || return 1
+  "$TERRAFORM" -chdir="$TF_DIR" plan "${plan_args[@]}" >/dev/null || return 1
   "$TERRAFORM" -chdir="$TF_DIR" show -json "$OUT/tfplan" >"$OUT/plan.json"
 }
 

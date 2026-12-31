@@ -61,6 +61,11 @@ module "s3_public_access" {
 
   policy_statements = [
     {
+      sid       = "RecheckConfigFinding"
+      actions   = ["config:GetComplianceDetailsByResource"]
+      resources = ["*"] # Config does not support resource-level permissions for this read.
+    },
+    {
       # Config findings can name buckets not known at deployment time.
       # This grants the listed actions on all matching bucket ARNs; narrow the set when possible.
       sid       = "ReadAndBlockPublicAccess"
@@ -93,6 +98,11 @@ module "sg_open_ssh" {
   }
 
   policy_statements = [
+    {
+      sid       = "RecheckConfigFinding"
+      actions   = ["config:GetComplianceDetailsByResource"]
+      resources = ["*"] # Config does not support resource-level permissions for this read.
+    },
     {
       sid       = "DescribeGroups"
       actions   = ["ec2:DescribeSecurityGroups"]
